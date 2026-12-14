@@ -562,3 +562,182 @@ async def test_a_second_poll_does_not_duplicate_the_cost(hass, mock_client):
     series = stats[cost_id]
     assert len(series) == 3
     assert series[-1]["sum"] == pytest.approx(138.00)
+
+
+# --- the submit_reading action ----------------------------------------------
+
+SECOND_CONTRACT_ID = "ffffffff-0000-1111-2222-333333333333"
+
+
+async def call_submit(hass: HomeAssistant, **data) -> None:
+    """Call curgasnatural.submit_reading and wait for it."""
+    await hass.services.async_call(DOMAIN, "submit_reading", data, blocking=True)
+
+
+async def setup_second_entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Add a second contract on the same account."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            **ENTRY_DATA,
+            CONF_CONTRACT_ID: SECOND_CONTRACT_ID,
+            CONF_CONTRACT_NUMBER: "34_11111111_11111111",
+        },
+        unique_id=SECOND_CONTRACT_ID,
+        title="R. OTHER 4",
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_the_submit_action_exists_without_any_entry(hass):
+    from homeassistant.exceptions import ServiceValidationError
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    assert hass.services.has_service(DOMAIN, "submit_reading")
+    with pytest.raises(ServiceValidationError) as err:
+        await call_submit(hass, value=325)
+    assert err.value.translation_key == "no_entry_loaded"
+
+
+async def test_submitting_a_reading_reaches_the_portal_client(hass, mock_client):
+    await setup_entry(hass)
+    polls = mock_client.async_get_data.await_count
+
+    await call_submit(hass, value=325)
+    await hass.async_block_till_done()
+
+    mock_client.async_submit_reading.assert_awaited_once_with(
+        contract_id=TEST_CONTRACT_ID, delivery_point=TEST_CUI, value=325
+    )
+    # The data is refreshed without waiting for the next scheduled poll.
+    assert mock_client.async_get_data.await_count == polls + 1
+
+
+async def test_a_failed_refresh_does_not_fail_an_accepted_submission(hass, mock_client):
+    from custom_components.curgasnatural.api import CurGasNaturalConnectionError
+
+    await setup_entry(hass)
+    mock_client.async_get_data.side_effect = CurGasNaturalConnectionError("down")
+
+    await call_submit(hass, value=325)
+    await hass.async_block_till_done()
+
+    mock_client.async_submit_reading.assert_awaited_once()
+
+
+@pytest.mark.parametrize("value", [325.0, "325", " 325.0 "])
+async def test_whole_numbers_are_accepted_in_any_spelling(hass, mock_client, value):
+    """The number selector yields floats; templates yield strings."""
+    await setup_entry(hass)
+
+    await call_submit(hass, value=value)
+
+    assert mock_client.async_submit_reading.await_args.kwargs["value"] == 325
+
+
+@pytest.mark.parametrize("value", [-1, 325.5, "325.5", "abc", True, None])
+async def test_a_value_that_is_not_a_whole_index_is_refused(hass, mock_client, value):
+    import voluptuous as vol
+
+    await setup_entry(hass)
+
+    with pytest.raises(vol.Invalid):
+        await call_submit(hass, value=value)
+
+    mock_client.async_submit_reading.assert_not_awaited()
+
+
+async def test_a_reading_needs_a_value(hass, mock_client):
+    import voluptuous as vol
+
+    await setup_entry(hass)
+
+    with pytest.raises(vol.Invalid):
+        await call_submit(hass)
+
+
+async def test_a_reading_below_the_last_never_leaves_home_assistant(hass, mock_client):
+    from homeassistant.exceptions import ServiceValidationError
+
+    await setup_entry(hass)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call_submit(hass, value=319)
+
+    assert err.value.translation_key == "below_last_reading"
+    mock_client.async_submit_reading.assert_not_awaited()
+
+
+async def test_an_unknown_entry_is_refused(hass, mock_client):
+    from homeassistant.exceptions import ServiceValidationError
+
+    await setup_entry(hass)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call_submit(hass, value=325, config_entry_id="nope")
+
+    assert err.value.translation_key == "entry_not_loaded"
+    mock_client.async_submit_reading.assert_not_awaited()
+
+
+async def test_several_entries_need_a_contract(hass, mock_client):
+    from homeassistant.exceptions import ServiceValidationError
+
+    await setup_entry(hass)
+    await setup_second_entry(hass)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call_submit(hass, value=325)
+
+    assert err.value.translation_key == "entry_required"
+    mock_client.async_submit_reading.assert_not_awaited()
+
+
+async def test_the_named_contract_receives_the_reading(hass, mock_client):
+    await setup_entry(hass)
+    second = await setup_second_entry(hass)
+
+    await call_submit(hass, value=325, config_entry_id=second.entry_id)
+
+    kwargs = mock_client.async_submit_reading.await_args.kwargs
+    assert kwargs["contract_id"] == SECOND_CONTRACT_ID
+
+
+def test_every_action_string_is_translated():
+    """Each raised translation key and each field exists in all three files."""
+    import json
+    from pathlib import Path
+
+    import yaml
+
+    component = Path(__file__).parent.parent / "custom_components" / DOMAIN
+    fields = set(
+        yaml.safe_load((component / "services.yaml").read_text())["submit_reading"][
+            "fields"
+        ]
+    )
+    raised = {
+        "below_last_reading",
+        "delivery_point_unknown",
+        "reading_rejected",
+        "submit_failed",
+        "entry_not_loaded",
+        "entry_required",
+        "no_entry_loaded",
+    }
+    for name in ("strings.json", "translations/en.json", "translations/pt.json"):
+        strings = json.loads((component / name).read_text(encoding="utf-8"))
+        action = strings["services"]["submit_reading"]
+        assert action["name"], name
+        assert action["description"], name
+        assert set(action["fields"]) == fields, name
+        for field in action["fields"].values():
+            assert field["name"], name
+            assert field["description"], name
+        assert set(strings["exceptions"]) == raised, name
+        assert all(e["message"] for e in strings["exceptions"].values()), name

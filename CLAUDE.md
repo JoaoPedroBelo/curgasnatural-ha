@@ -29,6 +29,7 @@ changing the API client, coordinator, or entities:
 | `entity.py` | Shared entity base: unique ids and the per-contract device. |
 | `const.py` | `Final`-typed constants: config keys, hosts, endpoints, entity keys, `coordinator.data` keys, `POLL_HOURS`. |
 | `config_flow.py` / `__init__.py` | Config UI (live login + contract picker) / entry point. |
+| `services.py` / `services.yaml` | The `curgasnatural.submit_reading` action (the only write), registered once in `async_setup`. |
 | `sensor.py` / `binary_sensor.py` | Entities, declared as description tables. |
 
 ## Critical rules
@@ -53,6 +54,10 @@ changing the API client, coordinator, or entities:
 8. **Log via `_LOGGER`** — never `print()` (ruff `T20`).
 9. Refresh, then re-login, then fail — once each.
 10. A statistics failure must never fail the poll.
+11. **`sendMeterRead` is the only write.** It is user-initiated, sent once (retried
+    only after a rejected token), and its body must stay identical to the portal
+    front end's. A refused or failed submission raises; a failed refresh after an
+    accepted one does not.
 
 ## Data notes
 

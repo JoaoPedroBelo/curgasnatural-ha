@@ -32,6 +32,8 @@ scraping.
   alerts — and a **cost statistic** built from real invoiced totals, so the Gas
   dashboard shows money that matches the bill
 - **📅 Next reading window**: the dates the distributor is expected to read
+- **📤 Submit meter readings**: send your reading to CUR Gás Natural from a
+  dashboard button, an automation or the actions tool
 - **🏠 Multi-contract**: one entry per delivery point, each with its own device
   and its own set of statistics
 - **🕐 Low-profile polling**: twice a day (02:00 & 14:00) — no tight loops
@@ -167,6 +169,87 @@ That keeps several contracts unambiguous, but it has two consequences worth know
   better — **rename the device once** (Settings → Devices & Services → the device →
   ✏️) and let Home Assistant rewrite every entity ID for you. Renaming it to, say,
   `Gas` gives you `sensor.gas_meter_index`.
+
+## 📤 Submitting a meter reading
+
+The `curgasnatural.submit_reading` action communicates a reading to CUR Gás
+Natural, just like the form in the customer portal. Try it in **Developer Tools →
+Actions**:
+
+```yaml
+action: curgasnatural.submit_reading
+data:
+  value: 325          # the meter index, whole m³
+```
+
+With several contracts set up, add `config_entry_id` to say which one (the action's
+form offers a picker).
+
+Before anything is sent, the reading is checked against the last one the portal has
+registered — a lower value is refused in Home Assistant and never reaches the
+supplier. If the supplier refuses the reading, the action fails with the supplier's
+own message. The reading is dated the day you send it; the portal's form takes no
+date. After an accepted reading the integration refreshes straight away.
+
+> A submitted reading cannot be withdrawn from Home Assistant. Check the value
+> before sending it.
+
+### From a dashboard
+
+Dashboard buttons do not render templates, so the button runs a script and the
+script reads the value you typed.
+
+1. Create a **Number** helper (Settings → Devices & Services → Helpers), for
+   example `input_number.gas_meter_reading`, with step 1.
+2. Add the script:
+
+   ```yaml
+   script:
+     submit_gas_reading:
+       alias: Submit the gas reading
+       sequence:
+         - action: curgasnatural.submit_reading
+           data:
+             value: "{{ states('input_number.gas_meter_reading') }}"
+   ```
+
+3. Add the card:
+
+   ```yaml
+   type: entities
+   entities:
+     - entity: input_number.gas_meter_reading
+       name: Meter index (m³)
+     - type: button
+       name: Send reading to CUR Gás Natural
+       action_name: Send
+       tap_action:
+         action: perform-action
+         perform_action: script.submit_gas_reading
+         confirmation:
+           text: Send this reading to CUR Gás Natural?
+   ```
+
+### From a meter you already measure
+
+If Home Assistant already tracks the meter (a pulse counter, an OCR camera…), send
+its value when the reading window opens:
+
+```yaml
+automation:
+  - alias: Submit the gas reading to CUR Gás Natural
+    triggers:
+      - trigger: time
+        at: "10:00:00"
+    conditions:
+      - condition: template
+        value_template: >
+          {{ states('sensor.<device>_next_reading_window_start') == now().date() | string }}
+    actions:
+      - action: curgasnatural.submit_reading
+        data:
+          value: "{{ states('sensor.my_gas_meter') | float | round(0) }}"
+```
 
 ## 🏗️ Example Automations
 

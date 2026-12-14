@@ -134,6 +134,7 @@ All under `/occ/v2/galpcurarea`, all with `Authorization: Bearer <token>` and
 | POST | `/users/current/selfcare/selfCareContractInfo` | `{contractId}` | CUI, status, tier, billing, SEPA mandate |
 | POST | `/users/current/selfcare/getMeterRead` | `{dateFrom, dateTo, contractId, energyType}` | **full reading history** (answers `201`) |
 | POST | `/users/current/selfcare/getLastMeterRead` | same | recent readings **+ the next reading window** |
+| POST | `/users/current/selfcare/sendMeterRead` | see [below](#sendmeterread--submitting-a-reading) | **the only write**: communicates a client reading |
 | GET | `/users/current/selfcare/cur/cuiInfo?cui=<CUI>` | — | the distributor behind that delivery point |
 | POST | `/users/current/selfcare/contract/invoices` | `{contractId}` | invoice history |
 | POST | `/users/current/selfcare/contract/invoices/last-invoice` | `{contractId}` | latest invoice + `toPayValue` |
@@ -201,6 +202,47 @@ point — which is why each is configured as its own entry.
   in which the next reading is expected.
 - `minimumValue`/`maximumValue` (only on `getLastMeterRead`) bound what a
   client-submitted reading may be.
+
+### `sendMeterRead` — submitting a reading
+
+> **Not yet observed on a live submission.** The request and the refusal shape
+> below are read from the portal's public front-end bundle (`main-*.js` and the
+> reading-card chunk under `/curpath/`, 2026-12-04). The success body, the HTTP
+> status that accompanies a refusal, and the behaviour outside the reading window
+> are unverified. Update this section after the first real submission.
+
+```json
+{"deliveryPoint": "PT16050000000000XX",
+ "contractId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+ "energyType": "GAS",
+ "vazio": "", "ponta": "", "cheia": "", "simples": "", "foraVazio": "",
+ "gv": "325"}
+```
+
+- This is the front end's `toSendReadingApi` mapping. The body has one field per
+  register of a multi-rate meter; for gas the form fills only `gv`, the cumulative
+  index in whole m³, and sends the rest as empty strings. All values are strings.
+- `deliveryPoint` is the one `getLastMeterRead` returns; `contractId` is the
+  contract `guid`.
+- There is **no date field**: the portal dates the reading when it receives it.
+- The form only blocks a value **below** the last reading (an equal value is
+  allowed) and does not use `minimumValue`/`maximumValue`, so neither does this
+  integration.
+
+A refusal is a JSON body:
+
+```json
+{"submittedStatus": "400", "submittedDescription": "<reason, in Portuguese>"}
+```
+
+The front end tests `submittedStatus` for `"400"` in the service layer and for
+`"Error"` in the reading card, so the client treats both (case-insensitively) as a
+refusal, whether the body arrives with a success or an error HTTP status. Any other
+HTTP error is a plain failure. Because the success body is unknown, the client does
+not require it to be JSON.
+
+The call is sent once. Only a `401`/`403` is retried (after logging in again),
+since that means the reading was not taken.
 
 ### `selfCareContractInfo`
 

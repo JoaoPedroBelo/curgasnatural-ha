@@ -97,5 +97,44 @@
         }
       }
     }
+  },
+  "services": {
+    "submit_reading": {
+      "name": "Comunicar leitura",
+      "description": "Comunica uma leitura do contador de gás à CUR Gás Natural, tal como o formulário do portal de cliente. É verificada contra a última leitura registada antes de ser enviada.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Contrato",
+          "description": "A entrada CUR Gás Natural para a qual comunicar. Opcional quando só existe uma."
+        },
+        "value": {
+          "name": "Valor",
+          "description": "A leitura do contador, em número inteiro de m³."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "below_last_reading": {
+      "message": "A leitura {value} é inferior à última registada ({last})"
+    },
+    "delivery_point_unknown": {
+      "message": "O ponto de entrega deste contrato ainda não é conhecido; aguarde pela próxima atualização"
+    },
+    "reading_rejected": {
+      "message": "A CUR Gás Natural recusou a leitura: {message}"
+    },
+    "submit_failed": {
+      "message": "A leitura não foi comunicada: {error}"
+    },
+    "entry_not_loaded": {
+      "message": "Não há nenhuma entrada CUR Gás Natural carregada com o id {entry_id}"
+    },
+    "entry_required": {
+      "message": "Existem vários contratos CUR Gás Natural; escolha o contrato"
+    },
+    "no_entry_loaded": {
+      "message": "Nenhum contrato CUR Gás Natural está carregado"
+    }
   }
 }

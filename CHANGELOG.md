@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-04
+
+### Added — submit a meter reading from Home Assistant
+
+The new `curgasnatural.submit_reading` action sends a meter index (whole m³) to
+CUR Gás Natural through the same request the customer portal's form makes. Call it
+from a dashboard button, an automation or **Developer Tools → Actions**; with
+several contracts set up, `config_entry_id` picks one.
+
+A value below the last registered reading is refused in Home Assistant and never
+reaches the supplier. A refusal by the supplier fails the action with the
+supplier's own message. After an accepted reading the integration refreshes
+straight away instead of waiting for the next scheduled poll.
+
+The request and the refusal format are taken from the portal's published front-end
+code. The supplier's success answer and its behaviour outside the reading window
+have not been observed yet; `docs/API.md` lists what is unverified.
+
 ## [0.2.2] - 2026-10-09
 
 ### Fixed — statistics keep importing on Home Assistant 2026.11
