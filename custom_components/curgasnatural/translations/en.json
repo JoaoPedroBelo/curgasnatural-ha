@@ -97,5 +97,44 @@
         }
       }
     }
+  },
+  "services": {
+    "submit_reading": {
+      "name": "Submit meter reading",
+      "description": "Communicates a gas meter reading to CUR Gás Natural, exactly as the customer portal's form does. Checked against the last registered reading before anything is sent.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Contract",
+          "description": "The CUR Gás Natural entry to submit for. Optional when only one is set up."
+        },
+        "value": {
+          "name": "Value",
+          "description": "The meter index, as a whole number of m³."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "below_last_reading": {
+      "message": "The reading {value} is lower than the last one registered ({last})"
+    },
+    "delivery_point_unknown": {
+      "message": "The delivery point of this contract is not known yet; wait for the next update"
+    },
+    "reading_rejected": {
+      "message": "CUR Gás Natural rejected the reading: {message}"
+    },
+    "submit_failed": {
+      "message": "The reading was not submitted: {error}"
+    },
+    "entry_not_loaded": {
+      "message": "No loaded CUR Gás Natural entry with id {entry_id}"
+    },
+    "entry_required": {
+      "message": "Several CUR Gás Natural contracts are set up; choose the contract"
+    },
+    "no_entry_loaded": {
+      "message": "No CUR Gás Natural contract is loaded"
+    }
   }
 }

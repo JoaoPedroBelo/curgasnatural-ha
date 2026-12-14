@@ -20,6 +20,8 @@ typed OCC v2 REST API the portal's own front end uses. No HTML scraping.
 - **Billing** — last invoice and its due date, amount still owed, 12-month billed
   total, plus unpaid-invoice and failed-direct-debit flags
 - **Next reading window** — the dates the distributor is expected to read
+- **Submit meter readings** — send your reading to the supplier with the
+  `curgasnatural.submit_reading` action, from a dashboard button or an automation
 - **Multi-contract** — one entry per delivery point, each with its own device
 - **Cloud polling** — twice a day (02:00 & 14:00), no two-factor prompts
 - English 🇬🇧 and Portuguese 🇵🇹

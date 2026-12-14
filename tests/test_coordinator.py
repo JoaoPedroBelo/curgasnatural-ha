@@ -3,13 +3,18 @@
 from datetime import date
 from unittest.mock import AsyncMock, patch
 
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.update_coordinator import UpdateFailed
 import pytest
 
 from custom_components.curgasnatural.api import (
     CurGasNaturalAuthError,
     CurGasNaturalConnectionError,
+    CurGasNaturalReadingRejected,
 )
 from custom_components.curgasnatural.const import (
     CONF_CONTRACT_ID,
@@ -325,3 +330,127 @@ def test_invoices_closing_on_the_same_day_are_merged(raw_payload):
 
     same_day = [e for e in data["invoice_series"] if e["iso"] == "2026-07-20"]
     assert same_day == [{"iso": "2026-07-20", "total": 14.84}]
+
+
+# --- submitting a reading ---------------------------------------------------
+
+
+def submit_coordinator(hass, raw_payload) -> CurGasNaturalCoordinator:
+    """A coordinator holding normalised data, with the client mocked."""
+    coordinator = CurGasNaturalCoordinator(hass, _CONFIG)
+    coordinator.data = CurGasNaturalCoordinator._normalise(raw_payload, TODAY)
+    coordinator.client.async_submit_reading = AsyncMock()
+    coordinator.async_request_refresh = AsyncMock()
+    return coordinator
+
+
+async def test_submit_sends_the_reading_and_refreshes(hass, raw_payload):
+    coordinator = submit_coordinator(hass, raw_payload)
+
+    await coordinator.async_submit_reading(325)
+
+    coordinator.client.async_submit_reading.assert_awaited_once_with(
+        contract_id=TEST_CONTRACT_ID, delivery_point=TEST_CUI, value=325
+    )
+    # The new reading is pulled in straight away.
+    coordinator.async_request_refresh.assert_awaited_once()
+
+
+async def test_submit_does_not_log_the_contract_or_delivery_point(
+    hass, raw_payload, caplog
+):
+    coordinator = submit_coordinator(hass, raw_payload)
+
+    with caplog.at_level("DEBUG"):
+        await coordinator.async_submit_reading(325)
+
+    assert TEST_CUI not in caplog.text
+    assert TEST_CONTRACT_ID not in caplog.text
+    assert TEST_CONTRACT_NUMBER not in caplog.text
+
+
+async def test_a_reading_below_the_last_index_is_never_sent(hass, raw_payload):
+    coordinator = submit_coordinator(hass, raw_payload)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await coordinator.async_submit_reading(319)
+
+    assert err.value.translation_key == "below_last_reading"
+    assert err.value.translation_placeholders == {"value": "319", "last": "320"}
+    coordinator.client.async_submit_reading.assert_not_awaited()
+    coordinator.async_request_refresh.assert_not_awaited()
+
+
+async def test_a_reading_equal_to_the_last_index_is_sent(hass, raw_payload):
+    """The portal's own form only blocks a lower value."""
+    coordinator = submit_coordinator(hass, raw_payload)
+
+    await coordinator.async_submit_reading(320)
+
+    coordinator.client.async_submit_reading.assert_awaited_once()
+
+
+async def test_an_unknown_last_index_leaves_the_decision_to_the_portal(
+    hass, raw_payload
+):
+    raw_payload["readings"] = {"readings": []}
+    coordinator = submit_coordinator(hass, raw_payload)
+
+    await coordinator.async_submit_reading(5)
+
+    coordinator.client.async_submit_reading.assert_awaited_once_with(
+        contract_id=TEST_CONTRACT_ID, delivery_point=TEST_CUI, value=5
+    )
+
+
+async def test_the_configured_cui_is_the_fallback_delivery_point(hass):
+    coordinator = submit_coordinator(hass, {})
+
+    await coordinator.async_submit_reading(5)
+
+    kwargs = coordinator.client.async_submit_reading.await_args.kwargs
+    assert kwargs["delivery_point"] == TEST_CUI
+
+
+async def test_an_unknown_delivery_point_refuses_the_submission(hass):
+    config = {k: v for k, v in _CONFIG.items() if k != CONF_CUI}
+    coordinator = CurGasNaturalCoordinator(hass, config)
+    coordinator.client.async_submit_reading = AsyncMock()
+
+    with pytest.raises(ServiceValidationError) as err:
+        await coordinator.async_submit_reading(5)
+
+    assert err.value.translation_key == "delivery_point_unknown"
+    coordinator.client.async_submit_reading.assert_not_awaited()
+
+
+async def test_a_refusal_carries_the_portal_s_own_message(hass, raw_payload):
+    coordinator = submit_coordinator(hass, raw_payload)
+    coordinator.client.async_submit_reading.side_effect = CurGasNaturalReadingRejected(
+        "400", "Leitura fora do intervalo"
+    )
+
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_submit_reading(325)
+
+    assert err.value.translation_key == "reading_rejected"
+    assert err.value.translation_placeholders == {
+        "message": "Leitura fora do intervalo"
+    }
+    coordinator.async_request_refresh.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [CurGasNaturalConnectionError("down"), CurGasNaturalAuthError("401")],
+)
+async def test_a_failure_while_submitting_is_reported(hass, raw_payload, failure):
+    coordinator = submit_coordinator(hass, raw_payload)
+    coordinator.client.async_submit_reading.side_effect = failure
+
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_submit_reading(325)
+
+    assert not isinstance(err.value, ServiceValidationError)
+    assert err.value.translation_key == "submit_failed"
+    assert err.value.translation_placeholders == {"error": str(failure)}

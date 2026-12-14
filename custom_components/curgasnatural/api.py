@@ -34,6 +34,7 @@ from __future__ import annotations
 import base64
 from datetime import date, timedelta
 import hashlib
+import json
 import logging
 import secrets
 import time
@@ -54,6 +55,7 @@ from .const import (
     EP_LAST_INVOICE,
     EP_LAST_METER_READ,
     EP_METER_READ,
+    EP_SEND_METER_READ,
     HISTORY_DAYS,
     LOGIN_PATH,
     MAX_AUTH_REDIRECTS,
@@ -108,6 +110,10 @@ _FORM_HEADERS = {
 # Query parameters the portal sends on every OCC call.
 _OCC_PARAMS = {"lang": "pt", "curr": "EUR"}
 
+# ``submittedStatus`` values with which ``sendMeterRead`` refuses a reading. The
+# portal's front end tests for both spellings (see docs/API.md).
+_READING_REFUSED_STATUSES = frozenset({"400", "error"})
+
 
 def _b64url(raw: bytes) -> str:
     """Base64url-encode without padding, as PKCE requires."""
@@ -131,6 +137,54 @@ class CurGasNaturalAuthError(CurGasNaturalError):
 
 class CurGasNaturalConnectionError(CurGasNaturalError):
     """Raised when the portal cannot be reached."""
+
+
+class CurGasNaturalResponseError(CurGasNaturalError):
+    """Raised when an OCC endpoint answers with an HTTP error status.
+
+    Keeps the status and the whole body, because ``sendMeterRead`` may explain a
+    refusal in the body of an error response.
+    """
+
+    def __init__(self, path: str, status: int, body: str) -> None:
+        """Keep the status and body next to the usual message."""
+        super().__init__(f"{path} returned HTTP {status}: {body[:200]}")
+        self.status = status
+        self.body = body
+
+
+class CurGasNaturalReadingRejected(CurGasNaturalError):
+    """Raised when the portal refuses a submitted meter reading.
+
+    Carries the portal's own ``submittedStatus`` and its human-readable
+    ``submittedDescription`` (in Portuguese).
+    """
+
+    def __init__(self, status: str, message: str) -> None:
+        """Keep the portal's status and description."""
+        super().__init__(f"Reading rejected ({status}): {message}")
+        self.status = status
+        self.message = message
+
+
+def _raise_if_reading_refused(payload: Any) -> None:
+    """Raise ``CurGasNaturalReadingRejected`` if ``payload`` is a refusal."""
+    if not isinstance(payload, dict):
+        return
+    status = str(payload.get("submittedStatus") or "").strip()
+    if status.lower() not in _READING_REFUSED_STATUSES:
+        return
+    # Collapse the padding the portal likes to leave in its strings.
+    message = " ".join(str(payload.get("submittedDescription") or "").split())
+    raise CurGasNaturalReadingRejected(status, message or "no reason given")
+
+
+def _parse_json_or_none(text: str) -> Any:
+    """Parse ``text`` as JSON, or return ``None`` when it is not JSON."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
 
 
 class CurGasNaturalClient:
@@ -397,11 +451,15 @@ class CurGasNaturalClient:
         params: dict[str, str] | None = None,
         json_body: dict[str, Any] | None = None,
         allow_retry: bool = True,
+        parse_json: bool = True,
     ) -> Any:
         """Call an OCC endpoint with a bearer token and return the parsed JSON.
 
         A 401/403 means the token went stale despite our bookkeeping, so the
         token is dropped and the call retried once with a fresh login.
+
+        ``parse_json=False`` returns the body as text instead, for the one
+        endpoint whose success body is not known to be JSON.
         """
         token = await self._ensure_token()
         session = await self._ensure_session()
@@ -427,9 +485,9 @@ class CurGasNaturalClient:
                     raise CurGasNaturalAuthError(f"{path} returned {resp.status}")
                 if resp.status >= 400:
                     body = await resp.text()
-                    raise CurGasNaturalError(
-                        f"{path} returned HTTP {resp.status}: {body[:200]}"
-                    )
+                    raise CurGasNaturalResponseError(path, resp.status, body)
+                if not parse_json:
+                    return await resp.text()
                 return await resp.json(content_type=None)
         except CurGasNaturalAuthError:
             if not allow_retry:
@@ -442,6 +500,7 @@ class CurGasNaturalClient:
                 params=params,
                 json_body=json_body,
                 allow_retry=False,
+                parse_json=parse_json,
             )
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise CurGasNaturalConnectionError(f"{path} request failed: {err}") from err
@@ -521,3 +580,40 @@ class CurGasNaturalClient:
                 "GET", EP_CUI_INFO, params={"cui": str(delivery_point)}
             )
         return raw
+
+    async def async_submit_reading(
+        self, *, contract_id: str, delivery_point: str, value: int
+    ) -> None:
+        """Communicate a meter reading, exactly as the portal's own form does.
+
+        The body mirrors the front end's: every register of a multi-rate meter is
+        present, and for gas only ``gv`` (the index, in whole m³) is filled. It
+        carries no date — the portal dates the reading when it receives it.
+
+        A refusal is a JSON body whose ``submittedStatus`` is ``"400"`` or
+        ``"Error"``, with the reason in ``submittedDescription``. Whether it comes
+        with a success or an error HTTP status is not verified, so both are
+        handled; neither is the success body, so it is not required to be JSON.
+
+        A rejected token is retried once after logging in again, which is safe:
+        a 401 means the reading was not taken. Nothing else is retried.
+        """
+        body = {
+            "deliveryPoint": delivery_point,
+            "contractId": contract_id,
+            "energyType": ENERGY_TYPE_GAS,
+            "vazio": "",
+            "ponta": "",
+            "cheia": "",
+            "simples": "",
+            "foraVazio": "",
+            "gv": str(value),
+        }
+        try:
+            text = await self._occ_request(
+                "POST", EP_SEND_METER_READ, json_body=body, parse_json=False
+            )
+        except CurGasNaturalResponseError as err:
+            _raise_if_reading_refused(_parse_json_or_none(err.body))
+            raise
+        _raise_if_reading_refused(_parse_json_or_none(text))

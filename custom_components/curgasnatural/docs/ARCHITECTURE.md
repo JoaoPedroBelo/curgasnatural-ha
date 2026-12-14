@@ -35,6 +35,25 @@ graph TD
     ENT -->|read self.data.get| COORD
 ```
 
+## Submitting a reading (the only write)
+
+`curgasnatural.submit_reading` is registered once for the domain in `async_setup`
+(`services.py`), so it exists even while no entry is loaded. It resolves the target
+coordinator from `config_entry_id` (optional when one contract is loaded) and calls
+`CurGasNaturalCoordinator.async_submit_reading`, which:
+
+1. refuses locally when the delivery point is unknown or the value is below the
+   last registered index (`ServiceValidationError`, nothing is sent);
+2. calls `CurGasNaturalClient.async_submit_reading` — one `sendMeterRead` request,
+   never repeated except after a rejected token;
+3. turns a portal refusal into `reading_rejected` with the portal's own message, and
+   any other client error into `submit_failed` (`HomeAssistantError`);
+4. requests a refresh, so the sensors and statistics pick the reading up without
+   waiting for the next scheduled poll. A failed refresh does not fail the action.
+
+The HTTP request stays in `api.py`; `services.py` and the coordinator never talk to
+the portal directly.
+
 ## Data flow
 
 ```mermaid

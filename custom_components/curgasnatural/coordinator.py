@@ -7,12 +7,21 @@ import logging
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import CurGasNaturalAuthError, CurGasNaturalClient, CurGasNaturalError
+from .api import (
+    CurGasNaturalAuthError,
+    CurGasNaturalClient,
+    CurGasNaturalError,
+    CurGasNaturalReadingRejected,
+)
 from .const import (
     CONF_CONTRACT_ID,
     CONF_CONTRACT_NUMBER,
@@ -159,6 +168,55 @@ class CurGasNaturalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning(
                 "Failed to import CUR consumption statistics", exc_info=True
             )
+
+    async def async_submit_reading(self, value: int) -> None:
+        """Communicate a meter index (whole m³) to the portal, then refresh.
+
+        Checked here before anything is sent, so an obvious mistake never reaches
+        the portal: the delivery point must be known, and the value may not fall
+        below the last registered index. An equal value passes, as it does on the
+        portal's own form. The portal validates again server-side; its refusals
+        are surfaced with the reason it gives.
+        """
+        data = self.data or {}
+        delivery_point = data.get(DATA_DELIVERY_POINT) or self.cui
+        if not delivery_point:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="delivery_point_unknown"
+            )
+        last = data.get(DATA_METER_INDEX)
+        if isinstance(last, (int, float)) and value < last:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="below_last_reading",
+                translation_placeholders={"value": str(value), "last": f"{last:g}"},
+            )
+
+        try:
+            await self.client.async_submit_reading(
+                contract_id=self.contract_id,
+                delivery_point=str(delivery_point),
+                value=value,
+            )
+        except CurGasNaturalReadingRejected as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="reading_rejected",
+                translation_placeholders={"message": err.message},
+            ) from err
+        except CurGasNaturalError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="submit_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+
+        # No contract number, CUI or value here: logs get pasted into bug reports.
+        _LOGGER.info("Submitted a meter reading to the CUR portal")
+        # Pull the new reading in so the sensors and statistics reflect it. A
+        # failed refresh is logged by the coordinator and does not raise, so it
+        # cannot turn an accepted reading into an error.
+        await self.async_request_refresh()
 
     @classmethod
     def _normalise(

@@ -1,0 +1,17 @@
+submit_reading:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: curgasnatural
+    value:
+      required: true
+      example: 325
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          step: 1
+          mode: box
+          unit_of_measurement: "m³"

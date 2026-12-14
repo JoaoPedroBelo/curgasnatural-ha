@@ -55,6 +55,8 @@ EP_CLIENT_INFO: Final = "/users/current/selfcare/clientInfo"
 EP_CONTRACT_INFO: Final = "/users/current/selfcare/selfCareContractInfo"
 EP_LAST_METER_READ: Final = "/users/current/selfcare/getLastMeterRead"
 EP_METER_READ: Final = "/users/current/selfcare/getMeterRead"
+# The integration's only write: communicates a client meter reading.
+EP_SEND_METER_READ: Final = "/users/current/selfcare/sendMeterRead"
 EP_CUI_INFO: Final = "/users/current/selfcare/cur/cuiInfo"
 EP_INVOICES: Final = "/users/current/selfcare/contract/invoices"
 EP_LAST_INVOICE: Final = "/users/current/selfcare/contract/invoices/last-invoice"
