@@ -107,6 +107,25 @@ async def test_entry_loads(hass, mock_client):
     assert DOMAIN in hass.data
 
 
+async def test_setup_does_not_log_personal_data(hass, mock_client, caplog):
+    """Logs get pasted into bug reports, so ours must not identify the customer."""
+    with caplog.at_level("DEBUG"):
+        await setup_entry(hass)
+        await async_wait_recording_done(hass)
+
+    # Only our own loggers: Home Assistant's may name the statistic IDs.
+    ours = "\n".join(
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.curgasnatural")
+    )
+    assert "setup complete" in ours
+    assert "volume point(s)" in ours
+    assert "invoice cost point(s)" in ours
+    for private in (TEST_CONTRACT_NUMBER, TEST_CONTRACT_ID, TEST_CUI, TEST_EMAIL):
+        assert private not in ours
+
+
 async def test_all_entities_are_created(hass, mock_client):
     entry = await setup_entry(hass)
     registry = er.async_get(hass)

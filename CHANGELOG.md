@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-18
+
+### Changed — logs no longer carry the contract number
+
+The setup message and two debug messages about imported statistics named the
+contract. Logs get pasted into bug reports, so they no longer do. For the same
+reason, an unexpected answer from the portal's token endpoint is now reported
+without quoting the answer itself.
+
+Home Assistant's own messages can still show the contract number, because it is
+part of the statistic IDs. Have a look before sharing a log.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added — submit a meter reading from Home Assistant
