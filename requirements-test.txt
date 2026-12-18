@@ -13,15 +13,17 @@
 # To bump: raise pytest-homeassistant-custom-component, let it pull its matching
 # homeassistant, and run the suite. `validate.yml` runs daily against current
 # HACS/hassfest, so drift there is still caught without pinning it here.
+#
+# This one line decides the rest: 0.13.205 requires exactly homeassistant 2025.1.4,
+# which requires exactly aiohttp 3.11.11. Do not repeat those two here: a second pin
+# adds nothing, and Dependabot tries to raise it alone, which can never install.
 pytest-homeassistant-custom-component==0.13.205
-homeassistant==2025.1.4
 
 # IANA zones incl. legacy links (US/Pacific, used by the HA test fixture);
 # Ubuntu 26.04 runners no longer ship them in the system tzdata
 tzdata>=2024.1
 
-# Integration dependencies
-aiohttp==3.11.11
+# Mocks the HTTP calls of the integration
 aioresponses==0.7.9
 
 # Recorder dependencies. pytest-homeassistant-custom-component does not pull these

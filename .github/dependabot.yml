@@ -19,19 +19,3 @@ updates:
       github-actions:
         patterns:
           - "*"
-
-  # Security updates only (the limit of 0 switches version updates off). These are
-  # test dependencies: users get aiohttp from their own Home Assistant, and the
-  # integration itself requires nothing. Each Home Assistant release pins one exact
-  # aiohttp, so neither package can be raised alone: they move together, by hand, as
-  # explained in requirements-test.txt. The alerts stay visible.
-  - package-ecosystem: pip
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 0
-    commit-message:
-      prefix: "ci"
-    ignore:
-      - dependency-name: "aiohttp"
-      - dependency-name: "homeassistant"

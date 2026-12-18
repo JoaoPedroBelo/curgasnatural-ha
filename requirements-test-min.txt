@@ -12,15 +12,16 @@
 #
 # If a change needs an API newer than 2024.3, do not patch around it here — raise the
 # floor in hacs.json, the README and this file together, so the three never disagree.
+#
+# 0.13.109 requires exactly homeassistant 2024.3.3, which requires exactly aiohttp
+# 3.9.3 (see requirements-test.txt for why they are not repeated here).
 pytest-homeassistant-custom-component==0.13.109
-homeassistant==2024.3.3
 
 # IANA zones incl. legacy links (US/Pacific, used by the HA test fixture);
 # Ubuntu 26.04 runners no longer ship them in the system tzdata
 tzdata>=2024.1
 
-# Integration dependencies
-aiohttp==3.9.3
+# Mocks the HTTP calls of the integration
 aioresponses==0.7.9
 
 # Recorder dependencies (see requirements-test.txt for why these are listed).
