@@ -155,6 +155,19 @@ async def test_missing_csrf_token_raises_auth_error():
     await client.close()
 
 
+async def test_a_token_response_without_access_token_is_not_quoted():
+    """The message reaches the log, so it must not carry what the portal sent."""
+    client = CurGasNaturalClient("user@example.pt", "secret")
+    with aioresponses() as mocked:
+        mocked.post(TOKEN_URL, payload={"refresh_token": "refresh-secret"})
+
+        with pytest.raises(CurGasNaturalAuthError, match="No access token") as err:
+            await client._exchange_code("code-1", "verifier-1")
+
+    assert "refresh-secret" not in str(err.value)
+    await client.close()
+
+
 async def test_connection_failure_raises_connection_error():
     client = CurGasNaturalClient("user@example.pt", "secret")
     with aioresponses() as mocked:

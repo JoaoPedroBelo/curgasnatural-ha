@@ -63,7 +63,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # reloading the entry.
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
-    _LOGGER.info("CUR Gás Natural setup complete for %s", coordinator.contract_number)
+    # No contract number here: logs get pasted into bug reports.
+    _LOGGER.info("CUR Gás Natural setup complete")
     return True
 
 

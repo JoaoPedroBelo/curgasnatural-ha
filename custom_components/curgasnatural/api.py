@@ -411,7 +411,9 @@ class CurGasNaturalClient:
 
         token = body.get("access_token") if isinstance(body, dict) else None
         if not token:
-            raise CurGasNaturalAuthError(f"No access token in response: {body}")
+            # Never the body itself: it may still carry a refresh token, and this
+            # message ends up in the log.
+            raise CurGasNaturalAuthError("No access token in the token response")
 
         self._access_token = str(token)
         # A refresh response may omit the refresh token; keep the previous one.

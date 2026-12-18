@@ -264,9 +264,8 @@ async def async_import_consumption_statistics(
         await _async_import_cost_series(hass, contract_number, invoices)
 
     _LOGGER.debug(
-        "Imported %d volume point(s) for %s; energy series synced at %.5f kWh/m³",
+        "Imported %d volume point(s); energy series synced at %.5f kWh/m³",
         len(points),
-        contract_number,
         conversion_factor,
     )
 
@@ -328,10 +327,9 @@ async def _async_import_cost_series(
         statistics,
     )
     _LOGGER.debug(
-        "Imported %d invoice cost point(s) up to %s for %s",
+        "Imported %d invoice cost point(s) up to %s",
         len(points),
         points[-1]["iso"],
-        contract_number,
     )
 
 
