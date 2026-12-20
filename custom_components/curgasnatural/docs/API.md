@@ -205,11 +205,13 @@ point — which is why each is configured as its own entry.
 
 ### `sendMeterRead` — submitting a reading
 
-> **Not yet observed on a live submission.** The request and the refusal shape
-> below are read from the portal's public front-end bundle (`main-*.js` and the
-> reading-card chunk under `/curpath/`, 2026-12-04). The success body, the HTTP
-> status that accompanies a refusal, and the behaviour outside the reading window
-> are unverified. Update this section after the first real submission.
+> **Seen working once (December 2026).** A reading sent from Home Assistant the day
+> before the reading window opened was accepted, and the refresh right after it
+> already returned it as `Leitura do cliente`. The answers themselves were not
+> captured: the request and the refusal shape below are read from the portal's
+> public front-end bundle (`main-*.js` and the reading-card chunk under `/curpath/`,
+> 2026-12-04), and the success body and the HTTP status that accompanies a refusal
+> are still unknown. So is whether a reading is accepted at any time.
 
 ```json
 {"deliveryPoint": "PT16050000000000XX",
