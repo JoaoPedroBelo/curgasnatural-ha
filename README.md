@@ -322,7 +322,7 @@ automation:
 - **Integration Type**: Service (Cloud Polling)
 - **Update Schedule**: Twice daily (02:00 / 14:00) plus once on startup
 - **Home Assistant**: 2024.3.0+ — the test suite runs against 2024.3, and the
-  integration is exercised in anger on 2026.7. Older cores may well work but are
+  integration is exercised in anger on 2026.12. Older cores may well work but are
   untested, so the floor states what has actually been run.
 
 ## 🤝 Contributing
